@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: smart-energy-meter
+    runtime: docker
+    repo: https://github.com/charleskasuba/Smart-Energy-Meter.git
+    plan: free
+    dockerfilePath: ./Dockerfile

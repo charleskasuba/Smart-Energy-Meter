@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>5-Unit Smart Energy Meter | KNN AI Assistant</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            color: #fff;
+            min-height: 100vh;
+        }
+        .header {
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(10px);
+            padding: 1rem 2rem;
+            border-bottom: 1px solid rgba(102,126,234,0.3);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .header-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+        .logo h1 { font-size: 1.3rem; background: linear-gradient(135deg,#667eea,#764ba2); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .logo p { font-size: 0.7rem; color: #888; }
+        .connection-badge { padding: 0.5rem 1rem; background: #10b981; border-radius: 20px; font-size: 0.8rem; font-weight: 600; }
+        .dashboard { max-width: 1400px; margin: 2rem auto; padding: 0 2rem; }
+        
+        .units-card {
+            background: linear-gradient(135deg, #1e293b, #0f172a);
+            border-radius: 20px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            text-align: center;
+            border: 2px solid rgba(102,126,234,0.3);
+        }
+        .units-big { font-size: 4rem; font-weight: 800; margin: 1rem 0; }
+        .units-bar-container { background: #334155; border-radius: 20px; height: 40px; overflow: hidden; margin: 1rem 0; }
+        .units-bar { height: 100%; transition: width 0.5s ease; display: flex; align-items: center; justify-content: flex-end; padding-right: 15px; color: white; font-weight: bold; font-size: 0.9rem; }
+        .units-bar.good { background: linear-gradient(90deg, #10b981, #34d399); }
+        .units-bar.normal { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+        .units-bar.warning { background: linear-gradient(90deg, #f97316, #fb923c); }
+        .units-bar.critical { background: linear-gradient(90deg, #ef4444, #f87171); }
+        .units-bar.emergency { background: linear-gradient(90deg, #dc2626, #991b1b); animation: pulse 0.5s infinite; }
+        
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+        
+        .health-card {
+            background: linear-gradient(135deg, #1e293b, #0f172a);
+            border-radius: 20px;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+            border: 1px solid rgba(102,126,234,0.3);
+        }
+        .health-status { font-size: 2rem; font-weight: 800; }
+        .health-status.Healthy { color: #10b981; }
+        .health-status.Monitor { color: #f59e0b; }
+        .health-status.Warning { color: #f97316; }
+        .health-status.Critical { color: #ef4444; }
+        .health-status.Failure { color: #dc2626; }
+        
+        .probability-bars { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1rem; }
+        .prob-bar { flex: 1; min-width: 80px; }
+        .prob-label { font-size: 0.7rem; margin-bottom: 0.25rem; }
+        .prob-fill { height: 8px; background: rgba(102,126,234,0.2); border-radius: 10px; overflow: hidden; }
+        .prob-fill-inner { height: 100%; border-radius: 10px; transition: width 0.5s ease; }
+        .prob-fill-inner.Healthy { background: #10b981; }
+        .prob-fill-inner.Monitor { background: #f59e0b; }
+        .prob-fill-inner.Warning { background: #f97316; }
+        .prob-fill-inner.Critical { background: #ef4444; }
+        .prob-fill-inner.Failure { background: #dc2626; }
+        
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.5rem; margin-bottom: 2rem; }
+        .stat-card { background: #1e293b; border-radius: 15px; padding: 1.5rem; text-align: center; border: 1px solid rgba(102,126,234,0.2); transition: transform 0.3s; }
+        .stat-card:hover { transform: translateY(-5px); }
+        .stat-value { font-size: 2rem; font-weight: 800; margin: 0.5rem 0; }
+        .stat-label { font-size: 0.7rem; color: #888; text-transform: uppercase; }
+        
+        .charts-container { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem; }
+        .chart-card { background: #1e293b; border-radius: 15px; padding: 1.5rem; border: 1px solid rgba(102,126,234,0.2); }
+        .chart-title { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; color: #ccc; }
+        canvas { max-height: 250px; }
+        
+        .ai-assistant {
+            background: linear-gradient(135deg, #1e293b, #0f172a);
+            border-radius: 20px;
+            margin-bottom: 1.5rem;
+            border: 2px solid rgba(102,126,234,0.4);
+            overflow: hidden;
+        }
+        .ai-header {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            padding: 1rem 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+        .ai-header i { font-size: 1.5rem; }
+        .ai-header h3 { flex: 1; font-size: 1.1rem; }
+        .ai-messages { height: 250px; overflow-y: auto; padding: 1rem; background: #0f172a; }
+        .message { margin-bottom: 1rem; display: flex; }
+        .message.ai { justify-content: flex-start; }
+        .message.user { justify-content: flex-end; }
+        .message-content {
+            max-width: 70%;
+            padding: 0.6rem 1rem;
+            border-radius: 15px;
+            font-size: 0.85rem;
+            white-space: pre-line;
+        }
+        .message.ai .message-content { background: #1e293b; color: #eee; border-left: 3px solid #667eea; }
+        .message.user .message-content { background: linear-gradient(135deg, #667eea, #764ba2); color: white; }
+        .ai-input {
+            padding: 1rem;
+            display: flex;
+            gap: 0.5rem;
+            background: #1e293b;
+        }
+        .ai-input input {
+            flex: 1;
+            padding: 0.6rem 1rem;
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 25px;
+            color: white;
+            outline: none;
+        }
+        .ai-input button {
+            padding: 0.6rem 1.2rem;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            border: none;
+            border-radius: 25px;
+            color: white;
+            cursor: pointer;
+        }
+        .quick-questions {
+            display: flex;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            background: #1e293b;
+            border-top: 1px solid #334155;
+            flex-wrap: wrap;
+        }
+        .quick-btn {
+            background: #0f172a;
+            border: 1px solid #334155;
+            padding: 0.3rem 0.8rem;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            cursor: pointer;
+        }
+        .quick-btn:hover { background: #667eea; }
+        
+        .rec-card { background: #1e293b; border-radius: 15px; padding: 1.5rem; margin-bottom: 1.5rem; }
+        .rec-item { background: #0f172a; border-radius: 10px; padding: 1rem; margin-bottom: 0.75rem; border-left: 4px solid; }
+        .rec-item.emergency { border-left-color: #dc2626; }
+        .rec-item.critical { border-left-color: #ef4444; }
+        .rec-item.warning { border-left-color: #f59e0b; }
+        .rec-item.normal { border-left-color: #10b981; }
+        .rec-title { font-weight: 600; margin-bottom: 0.5rem; }
+        .rec-actions { list-style: none; margin-top: 0.5rem; }
+        .rec-actions li { font-size: 0.8rem; color: #aaa; padding: 0.2rem 0 0.2rem 1rem; position: relative; }
+        .rec-actions li:before { content: "→"; position: absolute; left: 0; color: #667eea; }
+        .priority-badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 10px; font-size: 0.7rem; font-weight: 600; margin-left: 0.5rem; }
+        .priority-CRITICAL { background: #dc2626; }
+        .priority-HIGH { background: #ef4444; }
+        .priority-MEDIUM { background: #f59e0b; }
+        
+        .alerts-card { background: #1e293b; border-radius: 15px; padding: 1.5rem; margin-bottom: 1.5rem; max-height: 250px; overflow-y: auto; }
+        .alert-item { background: #0f172a; border-radius: 10px; padding: 0.75rem; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.75rem; }
+        .alert-icon { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+        .alert-icon.emergency { background: #dc2626; }
+        .alert-icon.critical { background: #ef4444; }
+        .alert-icon.warning { background: #f59e0b; }
+        .alert-message { flex: 1; font-size: 0.85rem; }
+        .alert-time { font-size: 0.7rem; color: #666; }
+        
+        .table-card { background: #1e293b; border-radius: 15px; padding: 1.5rem; overflow-x: auto; }
+        .data-table { width: 100%; border-collapse: collapse; }
+        .data-table th, .data-table td { padding: 0.75rem; text-align: left; border-bottom: 1px solid #334155; font-size: 0.85rem; }
+        .data-table th { background: #0f172a; font-weight: 600; color: #ccc; }
+        
+        @media (max-width: 768px) { .charts-container { grid-template-columns: 1fr; } .dashboard { padding: 0 1rem; } }
+        .no-data { text-align: center; padding: 2rem; color: #666; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-content">
+            <div class="logo">
+                <h1><i class="fas fa-bolt"></i> 5-Unit Smart Energy Meter</h1>
+                <p>KNN AI-Powered | Real-time Monitoring</p>
+            </div>
+            <div class="connection-badge" id="connectionStatus"><i class="fas fa-circle"></i> Connected</div>
+        </div>
+    </div>
+    
+    <div class="dashboard">
+        <!-- Units Card -->
+        <div class="units-card">
+            <i class="fas fa-battery-full" style="font-size: 2rem; color: #667eea;"></i>
+            <div class="units-big" id="unitsDisplay">5.00 / 5</div>
+            <div class="units-bar-container">
+                <div class="units-bar" id="unitsBar" style="width: 100%">100%</div>
+            </div>
+            <div id="unitsStatus" style="font-size: 1.2rem; font-weight: 600;">GOOD</div>
+        </div>
+        
+        <!-- Health Card -->
+        <div class="health-card">
+            <div class="health-header" style="display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <span style="font-size: 0.8rem; color: #888;">KNN PREDICTION</span>
+                    <div class="health-status" id="healthStatus">--</div>
+                    <div class="confidence" id="confidence">Confidence: --%</div>
+                </div>
+                <i class="fas fa-microchip" style="font-size: 3rem; color: #667eea;"></i>
+            </div>
+            <div class="probability-bars" id="probabilityBars">
+                <div class="prob-bar"><div class="prob-label">Healthy</div><div class="prob-fill"><div class="prob-fill-inner Healthy" id="probHealthy" style="width: 0%"></div></div></div>
+                <div class="prob-bar"><div class="prob-label">Monitor</div><div class="prob-fill"><div class="prob-fill-inner Monitor" id="probMonitor" style="width: 0%"></div></div></div>
+                <div class="prob-bar"><div class="prob-label">Warning</div><div class="prob-fill"><div class="prob-fill-inner Warning" id="probWarning" style="width: 0%"></div></div></div>
+                <div class="prob-bar"><div class="prob-label">Critical</div><div class="prob-fill"><div class="prob-fill-inner Critical" id="probCritical" style="width: 0%"></div></div></div>
+                <div class="prob-bar"><div class="prob-label">Failure</div><div class="prob-fill"><div class="prob-fill-inner Failure" id="probFailure" style="width: 0%"></div></div></div>
+            </div>
+        </div>
+        
+        <!-- Stats Grid -->
+        <div class="stats-grid">
+            <div class="stat-card"><i class="fas fa-bolt" style="font-size: 1.5rem;"></i><div class="stat-value" id="voltage">0.0</div><div class="stat-label">Voltage (V)</div></div>
+            <div class="stat-card"><i class="fas fa-waveform" style="font-size: 1.5rem;"></i><div class="stat-value" id="current">0.00</div><div class="stat-label">Current (A)</div></div>
+            <div class="stat-card"><i class="fas fa-plug" style="font-size: 1.5rem;"></i><div class="stat-value" id="power">0.0</div><div class="stat-label">Power (W)</div></div>
+            <div class="stat-card"><i class="fas fa-chart-line" style="font-size: 1.5rem;"></i><div class="stat-value" id="energy">0.00000</div><div class="stat-label">Energy (kWh)</div></div>
+            <div class="stat-card"><i class="fas fa-coins" style="font-size: 1.5rem;"></i><div class="stat-value" id="cost">0.00</div><div class="stat-label">Cost (ZMW)</div></div>
+        </div>
+        
+        <!-- Charts -->
+        <div class="charts-container">
+            <div class="chart-card"><div class="chart-title"><i class="fas fa-chart-line"></i> Real-time Trends</div><canvas id="trendChart"></canvas></div>
+            <div class="chart-card"><div class="chart-title"><i class="fas fa-chart-pie"></i> KNN Prediction</div><canvas id="pieChart"></canvas></div>
+        </div>
+        
+        <!-- KNN AI Assistant -->
+        <div class="ai-assistant">
+            <div class="ai-header">
+                <i class="fas fa-robot"></i>
+                <h3>KNN AI Assistant</h3>
+                <div class="ai-status"><i class="fas fa-circle" style="color: #10b981; font-size: 0.6rem;"></i> Active</div>
+            </div>
+            <div class="ai-messages" id="aiMessages">
+                <div class="message ai">
+                    <div class="message-content">
+                        🤖 Hello! Ask me about:<br>
+                        • Health status<br>
+                        • Units remaining<br>
+                        • Energy consumption<br>
+                        • Cost analysis<br>
+                        • Recharge advice
+                    </div>
+                </div>
+            </div>
+            <div class="quick-questions">
+                <div class="quick-btn" onclick="askQuestion('What is my current health status?')">Health Status</div>
+                <div class="quick-btn" onclick="askQuestion('How many units do I have left?')">Units Left</div>
+                <div class="quick-btn" onclick="askQuestion('Energy consumption analysis')">Energy Analysis</div>
+                <div class="quick-btn" onclick="askQuestion('Cost saving recommendations')">Cost Saving</div>
+                <div class="quick-btn" onclick="askQuestion('When should I recharge?')">Recharge Advice</div>
+            </div>
+            <div class="ai-input">
+                <input type="text" id="aiInput" placeholder="Ask the KNN AI Assistant..." onkeypress="if(event.key==='Enter') sendMessage()">
+                <button onclick="sendMessage()"><i class="fas fa-paper-plane"></i></button>
+            </div>
+        </div>
+        
+        <!-- Recommendations -->
+        <div class="rec-card">
+            <div class="chart-title"><i class="fas fa-lightbulb"></i> KNN Recommendations</div>
+            <div id="recommendationsList"><div class="no-data">Waiting for data...</div></div>
+        </div>
+        
+        <!-- Alerts -->
+        <div class="alerts-card">
+            <div class="chart-title"><i class="fas fa-bell"></i> Live Alerts</div>
+            <div id="alertsList"><div class="no-data">No alerts</div></div>
+        </div>
+        
+        <!-- Data Table -->
+        <div class="table-card">
+            <div class="chart-title"><i class="fas fa-table"></i> Live Data Stream</div>
+            <table class="data-table">
+                <thead><tr><th>Time</th><th>Voltage</th><th>Current</th><th>Power</th><th>Energy</th><th>Cost</th><th>Units</th><th>Health</th></tr></thead>
+                <tbody id="tableBody"><tr><td colspan="8" class="no-data">Waiting for data...</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+    
+    <script>
+        const socket = io();
+        let trendChart, pieChart;
+        let currentData = null;
+        
+        function initCharts() {
+            trendChart = new Chart(document.getElementById('trendChart'), {
+                type: 'line',
+                data: { labels: [], datasets: [
+                    { label: 'Current (A)', data: [], borderColor: '#f59e0b', backgroundColor: 'rgba(245,158,11,0.1)', tension: 0.4, fill: true, yAxisID: 'y' },
+                    { label: 'Power (W)', data: [], borderColor: '#667eea', backgroundColor: 'rgba(102,126,234,0.1)', tension: 0.4, fill: true, yAxisID: 'y1' }
+                ] },
+                options: { responsive: true, maintainAspectRatio: true, interaction: { mode: 'index', intersect: false },
+                    plugins: { legend: { position: 'top', labels: { color: '#ccc' } } },
+                    scales: { y: { title: { display: true, text: 'Current (A)', color: '#ccc' }, grid: { color: '#334155' }, ticks: { color: '#ccc' } },
+                              y1: { position: 'right', title: { display: true, text: 'Power (W)', color: '#ccc' }, grid: { drawOnChartArea: false }, ticks: { color: '#ccc' } },
+                              x: { grid: { color: '#334155' }, ticks: { color: '#ccc' } } }
+                }
+            });
+            
+            pieChart = new Chart(document.getElementById('pieChart'), {
+                type: 'doughnut',
+                data: { labels: ['Healthy', 'Monitor', 'Warning', 'Critical', 'Failure'], datasets: [{ data: [0,0,0,0,0], backgroundColor: ['#10b981','#f59e0b','#f97316','#ef4444','#dc2626'] }] },
+                options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'bottom', labels: { color: '#ccc' } } } }
+            });
+        }
+        
+        function updateUnitsBar(percentage, status) {
+            const bar = document.getElementById('unitsBar');
+            bar.style.width = `${percentage}%`;
+            bar.textContent = `${percentage.toFixed(1)}%`;
+            bar.className = `units-bar ${status.toLowerCase()}`;
+            document.getElementById('unitsStatus').innerHTML = status;
+            let color = status === 'EMERGENCY' ? '#dc2626' : status === 'CRITICAL' ? '#ef4444' : status === 'WARNING' ? '#f97316' : status === 'NORMAL' ? '#f59e0b' : '#10b981';
+            document.getElementById('unitsStatus').style.color = color;
+        }
+        
+        function updateDashboard(data) {
+            if (!data) return;
+            currentData = data;
+            
+            document.getElementById('voltage').innerHTML = data.voltage?.toFixed(1) || '0.0';
+            document.getElementById('current').innerHTML = data.current?.toFixed(2) || '0.00';
+            document.getElementById('power').innerHTML = data.power?.toFixed(1) || '0';
+            document.getElementById('energy').innerHTML = data.energy_kwh?.toFixed(5) || '0.00000';
+            document.getElementById('cost').innerHTML = data.cost?.toFixed(2) || '0.00';
+            document.getElementById('unitsDisplay').innerHTML = `${data.units_remaining?.toFixed(2) || '5.00'} / 5`;
+            updateUnitsBar(data.units_percentage || 100, data.units_status || 'GOOD');
+            
+            const health = data.health_status || 'Healthy';
+            const healthEl = document.getElementById('healthStatus');
+            healthEl.innerHTML = health;
+            healthEl.className = `health-status ${health}`;
+            document.getElementById('confidence').innerHTML = `Confidence: ${(data.health_confidence || 0).toFixed(1)}%`;
+            
+            const probs = data.health_probabilities || {};
+            document.getElementById('probHealthy').style.width = `${(probs.Healthy || 0) * 100}%`;
+            document.getElementById('probMonitor').style.width = `${(probs.Monitor || 0) * 100}%`;
+            document.getElementById('probWarning').style.width = `${(probs.Warning || 0) * 100}%`;
+            document.getElementById('probCritical').style.width = `${(probs.Critical || 0) * 100}%`;
+            document.getElementById('probFailure').style.width = `${(probs.Failure || 0) * 100}%`;
+            
+            pieChart.data.datasets[0].data = [probs.Healthy||0, probs.Monitor||0, probs.Warning||0, probs.Critical||0, probs.Failure||0];
+            pieChart.update();
+            
+            const time = data.timestamp || new Date().toLocaleTimeString();
+            if (trendChart.data.labels.length > 30) {
+                trendChart.data.labels.shift();
+                trendChart.data.datasets[0].data.shift();
+                trendChart.data.datasets[1].data.shift();
+            }
+            trendChart.data.labels.push(time);
+            trendChart.data.datasets[0].data.push(data.current || 0);
+            trendChart.data.datasets[1].data.push(data.power || 0);
+            trendChart.update();
+            
+            const tbody = document.getElementById('tableBody');
+            if (tbody.children.length === 1 && tbody.children[0].innerHTML.includes('Waiting')) tbody.innerHTML = '';
+            const row = document.createElement('tr');
+            let healthColor = health === 'Critical' || health === 'Failure' ? '#ef4444' : health === 'Warning' ? '#f59e0b' : '#10b981';
+            row.innerHTML = `
+                <td>${data.timestamp || '--'}</td>
+                <td>${(data.voltage || 0).toFixed(1)}</td>
+                <td>${(data.current || 0).toFixed(2)}</td>
+                <td>${(data.power || 0).toFixed(1)}</td>
+                <td>${(data.energy_kwh || 0).toFixed(5)}</td>
+                <td>${(data.cost || 0).toFixed(2)}</td>
+                <td>${(data.units_remaining || 0).toFixed(2)}</td>
+                <td style="color: ${healthColor}; font-weight: 600;">${health}</td>
+            `;
+            tbody.insertBefore(row, tbody.firstChild);
+            while (tbody.children.length > 20) tbody.removeChild(tbody.lastChild);
+        }
+        
+        function updateRecommendations(recommendations) {
+            const container = document.getElementById('recommendationsList');
+            if (!recommendations || recommendations.length === 0) {
+                container.innerHTML = '<div class="no-data">No recommendations</div>';
+                return;
+            }
+            let html = '';
+            for (let rec of recommendations) {
+                html += `<div class="rec-item ${rec.type}">
+                    <div class="rec-title">${rec.message}<span class="priority-badge priority-${rec.priority}">${rec.priority}</span></div>
+                    <ul class="rec-actions">${rec.actions.map(a => `<li>${a}</li>`).join('')}</ul>
+                </div>`;
+            }
+            container.innerHTML = html;
+        }
+        
+        function addAlert(alert) {
+            const container = document.getElementById('alertsList');
+            if (container.innerHTML.includes('No alerts')) container.innerHTML = '';
+            const alertDiv = document.createElement('div');
+            alertDiv.className = 'alert-item';
+            alertDiv.innerHTML = `
+                <div class="alert-icon ${alert.type}"><i class="fas ${alert.type === 'emergency' ? 'fa-skull-crossbones' : alert.type === 'critical' ? 'fa-exclamation-triangle' : 'fa-bell'}"></i></div>
+                <div class="alert-message">${alert.message}</div>
+                <div class="alert-time">${alert.timestamp}</div>
+            `;
+            container.insertBefore(alertDiv, container.firstChild);
+            while (container.children.length > 10) container.removeChild(container.lastChild);
+        }
+        
+        function addMessage(text, sender) {
+            const messagesDiv = document.getElementById('aiMessages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender}`;
+            messageDiv.innerHTML = `<div class="message-content">${sender === 'ai' ? '🤖 ' : '👤 '}${text}</div>`;
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+        
+        function sendMessage() {
+            const input = document.getElementById('aiInput');
+            const message = input.value.trim();
+            if (!message) return;
+            addMessage(message, 'user');
+            input.value = '';
+            setTimeout(() => generateAIResponse(message), 500);
+        }
+        
+        function askQuestion(question) {
+            addMessage(question, 'user');
+            setTimeout(() => generateAIResponse(question), 500);
+        }
+        
+        function generateAIResponse(question) {
+            const data = currentData || {};
+            const q = question.toLowerCase();
+            let response = '';
+            
+            if (q.includes('health') || q.includes('status')) {
+                response = `Health status: **${data.health_status || 'Healthy'}** with ${(data.health_confidence || 0).toFixed(1)}% confidence. ${data.health_status === 'Healthy' ? '✅ System normal.' : data.health_status === 'Critical' ? '⚠️ Immediate action required!' : '📊 Monitor closely.'}`;
+            }
+            else if (q.includes('unit') || q.includes('remaining')) {
+                response = `Units remaining: **${data.units_remaining?.toFixed(2) || '5.00'} / 5** (${data.units_percentage?.toFixed(1) || '100'}%). ${data.units_percentage <= 10 ? '💀 EMERGENCY! Recharge now!' : data.units_percentage <= 30 ? '🔴 Recharge within 24 hours.' : data.units_percentage <= 50 ? '⚠️ Plan recharge soon.' : '✅ Good amount remaining.'}`;
+            }
+            else if (q.includes('energy') || q.includes('consumption')) {
+                response = `Total energy: **${(data.energy_kwh || 0).toFixed(3)} kWh**. Cost: **${(data.cost || 0).toFixed(2)} ZMW**. ${(data.energy_kwh || 0) > 3 ? '⚠️ High consumption.' : '✅ Normal consumption.'}`;
+            }
+            else if (q.includes('cost')) {
+                response = `Current cost: **${(data.cost || 0).toFixed(2)} ZMW** for ${(data.energy_kwh || 0).toFixed(3)} kWh. ${(data.cost || 0) > 1.5 ? '⚠️ Cost is high.' : '✅ Cost is normal.'}`;
+            }
+            else if (q.includes('recharge')) {
+                response = `You have ${data.units_remaining?.toFixed(2) || '5.00'} units left. ${data.units_remaining <= 1.0 ? '⚠️ RECHARGE NOW!' : `Recharge when units reach 1.0.`}`;
+            }
+            else {
+                response = `Ask me about: Health status, Units remaining, Energy consumption, Cost, or Recharge advice.\nCurrent: ${data.health_status || 'Healthy'} with ${data.units_remaining?.toFixed(2) || '5.00'} units.`;
+            }
+            
+            addMessage(response, 'ai');
+        }
+        
+        socket.on('connect', () => { document.getElementById('connectionStatus').innerHTML = '<i class="fas fa-circle"></i> Connected'; });
+        socket.on('disconnect', () => { document.getElementById('connectionStatus').innerHTML = '<i class="fas fa-circle"></i> Disconnected'; });
+        socket.on('data_update', (data) => updateDashboard(data));
+        socket.on('recommendations_update', (data) => updateRecommendations(data.recommendations));
+        socket.on('new_alert', (alert) => addAlert(alert));
+        
+        initCharts();
+        
+        fetch('/api/current-data').then(res => res.json()).then(data => { if (data.success && data.data) updateDashboard(data.data); });
+        fetch('/api/recommendations').then(res => res.json()).then(data => { if (data.success && data.recommendations) updateRecommendations(data.recommendations); });
+        fetch('/api/alerts').then(res => res.json()).then(data => { if (data.success && data.alerts) data.alerts.forEach(alert => addAlert(alert)); });
+    </script>
+</body>
+</html>
