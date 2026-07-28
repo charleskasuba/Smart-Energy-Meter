@@ -67,6 +67,7 @@ class MeterMonitor:
         self.last_energy = 0  # Track energy for reset detection
         self.relay1_on = True
         self.relay2_on = True
+        self.reset_pending = False
         
     def predict_health(self, voltage, current, power, block_energy):
         """
@@ -428,12 +429,16 @@ def control_relay(relay, action):
 @app.route('/api/meter-data', methods=['POST'])
 def receive_meter_data():
     data = request.get_json(silent=True) or {}
-    print(f"📡 ESP32 data received")
     monitor.ingest_esp32_data(data)
+    reset_cmd = 1 if monitor.reset_pending else 0
+    if monitor.reset_pending:
+        monitor.reset_pending = False
+        print("  -> Reset command sent to ESP32")
     return jsonify({
         'success': True,
         'relay1': 1 if monitor.relay1_on else 0,
-        'relay2': 1 if monitor.relay2_on else 0
+        'relay2': 1 if monitor.relay2_on else 0,
+        'reset': reset_cmd
     })
 
 @app.route('/api/relay/status')
@@ -442,8 +447,10 @@ def relay_status():
 
 @app.route('/api/reset', methods=['POST'])
 def reset_monitor():
+    monitor.reset_pending = True
     monitor.__init__()
-    print("\n🔄 Monitor data reset")
+    monitor.reset_pending = True
+    print("\n🔄 Monitor data reset - ESP32 will reset on next POST")
     socketio.emit('data_update', monitor.current_data)
     return jsonify({'success': True, 'message': 'Monitor reset successfully'})
 

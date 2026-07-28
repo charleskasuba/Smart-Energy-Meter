@@ -30,6 +30,21 @@ float usedUnits = 0.00;
 float totalCostZMW = 0.00;
 float previousEnergyKWh = -1.0;   // Differential tracking
 
+// --- Reset Function ---
+void resetMeter() {
+  usedUnits = 0.00;
+  remainingUnits = INITIAL_UNITS;
+  totalCostZMW = 0.00;
+  previousEnergyKWh = -1.0;
+  pzemPrimary.resetEnergy();
+  Serial.println("🔄 Meter RESET by server command");
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("Reset by Server!");
+  delay(1500);
+  lcd.clear();
+}
+
 // --- Timing Variables ---
 unsigned long lastSend = 0;
 unsigned long lastWiFiCheck = 0;
@@ -256,6 +271,10 @@ void loop() {
         } else if (response.indexOf("\"relay2\":1") > 0) {
           digitalWrite(RELAY2_PIN, LOW);
           Serial.println("  -> Relay 2 turned ON by server");
+        }
+        // Parse reset command from server
+        if (response.indexOf("\"reset\":1") > 0) {
+          resetMeter();
         }
       } else {
         Serial.printf("📤 API Error: %d\n", httpResponseCode);
