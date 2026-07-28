@@ -161,20 +161,19 @@ void loop() {
     // Calculate total cost spent according to ZESCO progressive rates
     totalCostZMW = calculateZescoCost(usedUnits);
 
-    // --- RELAY PROTECTION & THRESHOLD CHECK ---
+    // --- RELAY PROTECTION: Emergency Shutdown Only ---
+    // Relays are normally controlled by server dashboard (not overridden here)
     float percentUsed = (usedUnits / INITIAL_UNITS) * 100.0;
     String statusMsg = "NORMAL";
 
     if (remainingUnits <= 0.0) {
-      // SHUTDOWN ALL RELAYS (Active LOW, so HIGH turns OFF)
+      // EMERGENCY: force all relays OFF (server trust requires time)
       digitalWrite(RELAY1_PIN, HIGH); 
       digitalWrite(RELAY2_PIN, HIGH);
       statusMsg = "OUT OF UNITS - SHUTDOWN";
     } else {
-      // Keep Relays active if units remain
-      digitalWrite(RELAY1_PIN, LOW);
-      digitalWrite(RELAY2_PIN, LOW);
-
+      // Do NOT force relays ON here - that would fight server commands
+      // Server controls relay state via POST response
       if (percentUsed >= 80.0) {
         statusMsg = "CRITICAL (<20% Left)";
       } else if (percentUsed >= 60.0) {
