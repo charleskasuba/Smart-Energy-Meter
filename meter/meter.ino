@@ -74,16 +74,38 @@ void setup() {
   lcd.setCursor(0, 1);
   lcd.print("Units Loaded: 1.50");
 
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("Connecting WiFi...");
+  lcd.setCursor(0, 1);
+  lcd.print(WIFI_SSID);
+
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   
   int attempts = 0;
-  while (WiFi.status() != WL_CONNECTED && attempts < 15) {
+  while (WiFi.status() != WL_CONNECTED && attempts < 40) {
     delay(500);
     attempts++;
+    lcd.setCursor(0, 2);
+    lcd.print("Attempt ");
+    lcd.print(attempts);
+    lcd.print("/40      ");
   }
-  
+
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  if (WiFi.status() == WL_CONNECTED) {
+    lcd.print("WiFi Connected!");
+    lcd.setCursor(0, 1);
+    lcd.print(WiFi.localIP());
+  } else {
+    lcd.print("WiFi Failed!");
+    lcd.setCursor(0, 1);
+    lcd.print("Check credentials");
+  }
+  delay(2000);
   lcd.clear();
 }
 
@@ -95,6 +117,11 @@ void loop() {
     lastWiFiCheck = now;
     if (WiFi.status() != WL_CONNECTED) {
       Serial.println("⚠️ Wi-Fi disconnected. Attempting safe reconnect...");
+      lcd.clear();
+      lcd.setCursor(0, 0);
+      lcd.print("WiFi Reconnecting");
+      lcd.setCursor(0, 1);
+      lcd.print("Please wait...");
       WiFi.disconnect();
       WiFi.begin(WIFI_SSID, WIFI_PASS);
     }

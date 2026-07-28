@@ -383,7 +383,7 @@
             document.getElementById('power').innerHTML = data.power?.toFixed(1) || '0';
             document.getElementById('energy').innerHTML = data.energy_kwh?.toFixed(5) || '0.00000';
             document.getElementById('cost').innerHTML = data.cost?.toFixed(2) || '0.00';
-            document.getElementById('unitsDisplay').innerHTML = `${data.units_remaining?.toFixed(2) || '5.00'} / 5`;
+            document.getElementById('unitsDisplay').innerHTML = `${data.units_remaining?.toFixed(2) || '1.50'} / 1.5`;
             updateUnitsBar(data.units_percentage || 100, data.units_status || 'GOOD');
             
             const health = data.health_status || 'Healthy';
