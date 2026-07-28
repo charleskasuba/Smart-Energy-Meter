@@ -5,9 +5,9 @@
 #include <LiquidCrystal_I2C.h>
 
 // --- WiFi & Server Configurations ---
-const char* WIFI_SSID = "THE METHOD ZONE";
-const char* WIFI_PASS = "Chabu321";
-const char* SERVER_URL = "http://YOUR_SERVER_IP:5000/api/meter-data";
+const char* WIFI_SSID = "Augustine";
+const char* WIFI_PASS = "98765432";
+const char* SERVER_URL = "https://smart-energy-meter-3z9b.onrender.com/";
 
 // --- Hardware Pin Definitions ---
 const int RELAY1_PIN = 18; // Relay 1

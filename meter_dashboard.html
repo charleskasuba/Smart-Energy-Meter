@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>5-Unit Smart Energy Meter | KNN AI Assistant</title>
+    <title>Smart Energy Meter | KNN AI Assistant</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -201,7 +201,7 @@
     <div class="header">
         <div class="header-content">
             <div class="logo">
-                <h1><i class="fas fa-bolt"></i> 5-Unit Smart Energy Meter</h1>
+                <h1><i class="fas fa-bolt"></i> Smart Energy Meter</h1>
                 <p>KNN AI-Powered | Real-time Monitoring</p>
             </div>
             <div class="connection-badge" id="connectionStatus"><i class="fas fa-circle"></i> Connected</div>
@@ -212,7 +212,7 @@
         <!-- Units Card -->
         <div class="units-card">
             <i class="fas fa-battery-full" style="font-size: 2rem; color: #667eea;"></i>
-            <div class="units-big" id="unitsDisplay">5.00 / 5</div>
+            <div class="units-big" id="unitsDisplay">1.50 / 1.5</div>
             <div class="units-bar-container">
                 <div class="units-bar" id="unitsBar" style="width: 100%">100%</div>
             </div>
@@ -493,7 +493,7 @@
                 response = `Health status: **${data.health_status || 'Healthy'}** with ${(data.health_confidence || 0).toFixed(1)}% confidence. ${data.health_status === 'Healthy' ? '✅ System normal.' : data.health_status === 'Critical' ? '⚠️ Immediate action required!' : '📊 Monitor closely.'}`;
             }
             else if (q.includes('unit') || q.includes('remaining')) {
-                response = `Units remaining: **${data.units_remaining?.toFixed(2) || '5.00'} / 5** (${data.units_percentage?.toFixed(1) || '100'}%). ${data.units_percentage <= 10 ? '💀 EMERGENCY! Recharge now!' : data.units_percentage <= 30 ? '🔴 Recharge within 24 hours.' : data.units_percentage <= 50 ? '⚠️ Plan recharge soon.' : '✅ Good amount remaining.'}`;
+                response = `Units remaining: **${data.units_remaining?.toFixed(2) || '1.50'} / 1.5** (${data.units_percentage?.toFixed(1) || '100'}%). ${data.units_percentage <= 10 ? '💀 EMERGENCY! Recharge now!' : data.units_percentage <= 30 ? '🔴 Recharge within 24 hours.' : data.units_percentage <= 50 ? '⚠️ Plan recharge soon.' : '✅ Good amount remaining.'}`;
             }
             else if (q.includes('energy') || q.includes('consumption')) {
                 response = `Total energy: **${(data.energy_kwh || 0).toFixed(3)} kWh**. Cost: **${(data.cost || 0).toFixed(2)} ZMW**. ${(data.energy_kwh || 0) > 3 ? '⚠️ High consumption.' : '✅ Normal consumption.'}`;

@@ -1,12 +1,10 @@
 """
-KNN SMART ENERGY METER MONITOR - SIMULATION MODE
-Generates synthetic power data and predicts health via KNN.
+SMART ENERGY METER - ESP32 DATA INGESTION
+Receives power data from ESP32 and predicts health via KNN.
 """
 
-import time
 from datetime import datetime
-import threading
-import random
+
 from flask import Flask, jsonify, send_from_directory, request
 from flask_cors import CORS
 from flask_socketio import SocketIO
@@ -49,7 +47,7 @@ class MeterMonitor:
             'energy_kwh': 0,
             'total_energy_kwh': 0,
             'cost': 0,
-            'units_remaining': 5.0,
+            'units_remaining': 1.5,
             'units_percentage': 100.0,
             'units_status': 'GOOD',
             'health_status': 'Healthy',
@@ -65,7 +63,7 @@ class MeterMonitor:
         self.tariff = 3.5  # ZMW per kWh
         self.block_energy = 0
         self.total_energy = 0
-        self.units_remaining_val = 5.0
+        self.units_remaining_val = 1.5
         self.last_energy = 0  # Track energy for reset detection
         self.relay1_on = True
         self.relay2_on = True
@@ -245,7 +243,7 @@ class MeterMonitor:
               f"P={data['power']:.1f}W | "
               f"E={data['energy_kwh']:.3f}kWh | "
               f"Cost={data['cost']:.2f}ZMW | "
-              f"Units={data['units_remaining']:.2f}/5 ({data['units_percentage']:.0f}%) {unit_icon} | "
+              f"Units={data['units_remaining']:.2f}/1.5 ({data['units_percentage']:.0f}%) {unit_icon} | "
               f"KNN={data['health_status']} ({data['health_confidence']:.0f}%)")
     
     def generate_alerts(self):
@@ -289,7 +287,7 @@ class MeterMonitor:
                         'actions': ['Purchase new units NOW', 'Reduce usage immediately', 'Prepare for disconnection']})
         elif data['units_percentage'] <= 30:
             recs.append({'type': 'critical', 'priority': 'HIGH',
-                        'message': f'Low units: {data["units_remaining"]:.2f}/5',
+                        'message': f'Low units: {data["units_remaining"]:.2f}/1.5',
                         'actions': ['Recharge within 24 hours', 'Monitor usage closely', 'Reduce consumption']})
         elif data['units_percentage'] <= 50:
             recs.append({'type': 'warning', 'priority': 'MEDIUM',
@@ -297,7 +295,7 @@ class MeterMonitor:
                         'actions': ['Plan recharge soon', 'Check usage pattern', 'Consider energy saving']})
         else:
             recs.append({'type': 'normal', 'priority': 'LOW',
-                        'message': f'Units good: {data["units_remaining"]:.2f}/5',
+                        'message': f'Units good: {data["units_remaining"]:.2f}/1.5',
                         'actions': ['Continue efficient usage', 'Regular monitoring', 'Track consumption']})
         
         # Health recommendations
@@ -319,6 +317,54 @@ class MeterMonitor:
             self.recommendations.append(rec)
         
         socketio.emit('recommendations_update', {'recommendations': list(self.recommendations)})
+
+    def ingest_esp32_data(self, data):
+        voltage = float(data.get('primary_voltage', 0))
+        current = float(data.get('primary_current', 0))
+        power = float(data.get('primary_power_kw', 0)) * 1000
+        remaining = float(data.get('remaining_units', 0))
+        used = float(data.get('used_units', 0))
+        cost = float(data.get('total_cost_zmw', 0))
+        status = data.get('system_status', 'NORMAL')
+        pf = float(data.get('primary_pf', 0))
+
+        percentage = (remaining / 1.5) * 100
+        if percentage < 0:
+            percentage = 0
+        if percentage > 100:
+            percentage = 100
+
+        self.reading_count += 1
+        self.block_energy = used
+        self.units_remaining_val = remaining
+
+        health_status, confidence, probs = self.predict_health(voltage, current, power, used)
+
+        self.current_data = {
+            'reading_id': self.reading_count,
+            'voltage': round(voltage, 1),
+            'current': round(current, 2),
+            'power': round(power, 1),
+            'energy_kwh': round(used, 5),
+            'total_energy_kwh': round(used, 5),
+            'cost': round(cost, 2),
+            'units_remaining': round(remaining, 2),
+            'units_percentage': round(percentage, 1),
+            'units_status': status,
+            'health_status': health_status,
+            'health_confidence': round(confidence, 1),
+            'health_probabilities': probs,
+            'relay1_on': self.relay1_on,
+            'relay2_on': self.relay2_on,
+            'timestamp': datetime.now().strftime('%H:%M:%S')
+        }
+
+        self.generate_alerts()
+        self.generate_recommendations()
+        self.data_history.append(self.current_data.copy())
+        socketio.emit('data_update', self.current_data)
+        self.print_reading()
+        return True
 
 monitor = MeterMonitor()
 
@@ -382,7 +428,8 @@ def control_relay(relay, action):
 @app.route('/api/meter-data', methods=['POST'])
 def receive_meter_data():
     data = request.get_json(silent=True) or {}
-    print(f"📡 ESP32 data: {jsonify(data).get_data(as_text=True)}")
+    print(f"📡 ESP32 data received")
+    monitor.ingest_esp32_data(data)
     return jsonify({
         'success': True,
         'relay1': 1 if monitor.relay1_on else 0,
@@ -400,66 +447,14 @@ def reset_monitor():
     socketio.emit('data_update', monitor.current_data)
     return jsonify({'success': True, 'message': 'Monitor reset successfully'})
 
-def simulate_data():
-    """Simulate power data for the dashboard"""
-    print("\n🔬 SIMULATION MODE ACTIVE")
-    print("   Generating test data...")
-    print("-" * 90)
-    
-    energy_kwh = 0
-    simulation_count = 0
-    
-    while monitor.running:
-        try:
-            simulation_count += 1
-            
-            voltage = random.uniform(218, 232)
-            current = random.uniform(5, 28)
-            power = voltage * current
-            energy_kwh += (power * 1) / 3600000.0
-            
-            if energy_kwh > 5.0:
-                energy_kwh = 0
-                print("\n🔄 SIMULATION: Units reset to 5.0 kWh\n")
-            
-            cost = energy_kwh * 3.5
-            units_remaining = max(0, 5.0 - energy_kwh)
-            units_percentage = (units_remaining / 5.0) * 100
-            
-            if units_percentage > 70:
-                status = "GOOD"
-            elif units_percentage > 50:
-                status = "NORMAL"
-            elif units_percentage > 30:
-                status = "WARNING"
-            elif units_percentage > 10:
-                status = "CRITICAL"
-            else:
-                status = "EMERGENCY"
-            
-            data_line = f"{voltage:.1f},{current:.2f},{power:.1f},{energy_kwh:.5f},{cost:.2f},{units_remaining:.2f},{units_percentage:.1f},{status}"
-            monitor.parse_proteus_data(data_line)
-            
-            if simulation_count % 50 == 0:
-                time.sleep(0.5)
-            else:
-                time.sleep(1)
-                
-        except Exception as e:
-            print(f"Simulation error: {e}")
-            time.sleep(1)
+
 
 if __name__ == '__main__':
     print("="*60)
-    print("5-UNIT SMART ENERGY METER MONITOR")
+    print("SMART ENERGY METER - ESP32 ONLY MODE")
     print("KNN AI-Powered Health Monitoring System")
     print("="*60)
-    
-    # Start simulation thread
-    sim_thread = threading.Thread(target=simulate_data, daemon=True)
-    sim_thread.start()
-    
-    print("\n✅ Web server starting...")
+    print("\n⏳ Waiting for ESP32 data...")
     print("📊 Dashboard: http://localhost:5000")
     print("\n" + "="*60)
     
