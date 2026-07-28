@@ -7,7 +7,7 @@ import time
 from datetime import datetime
 import threading
 import random
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, jsonify, send_from_directory, request
 from flask_cors import CORS
 from flask_socketio import SocketIO
 from collections import deque
@@ -67,6 +67,8 @@ class MeterMonitor:
         self.total_energy = 0
         self.units_remaining_val = 5.0
         self.last_energy = 0  # Track energy for reset detection
+        self.relay1_on = True
+        self.relay2_on = True
         
     def predict_health(self, voltage, current, power, block_energy):
         """
@@ -190,6 +192,8 @@ class MeterMonitor:
                 'health_status': health_status,
                 'health_confidence': round(confidence, 1),
                 'health_probabilities': probs,
+                'relay1_on': self.relay1_on,
+                'relay2_on': self.relay2_on,
                 'timestamp': datetime.now().strftime('%H:%M:%S')
             }
             
@@ -348,6 +352,53 @@ def get_stats():
         'tariff': monitor.tariff
     }
     return jsonify({'success': True, 'stats': stats})
+
+@app.route('/api/relay/<int:relay>/<action>')
+def control_relay(relay, action):
+    if relay not in (1, 2):
+        return jsonify({'success': False, 'message': 'Relay must be 1 or 2'})
+    if action == 'on':
+        if relay == 1:
+            monitor.relay1_on = True
+        else:
+            monitor.relay2_on = True
+    elif action == 'off':
+        if relay == 1:
+            monitor.relay1_on = False
+        else:
+            monitor.relay2_on = False
+    elif action == 'toggle':
+        if relay == 1:
+            monitor.relay1_on = not monitor.relay1_on
+        else:
+            monitor.relay2_on = not monitor.relay2_on
+    else:
+        return jsonify({'success': False, 'message': 'Action must be on/off/toggle'})
+    state = monitor.relay1_on if relay == 1 else monitor.relay2_on
+    socketio.emit('relay_update', {'relay': relay, 'on': state})
+    print(f"{'🔌' if state else '⛔'} Relay {relay} turned {'ON' if state else 'OFF'}")
+    return jsonify({'success': True, 'relay': relay, 'on': state})
+
+@app.route('/api/meter-data', methods=['POST'])
+def receive_meter_data():
+    data = request.get_json(silent=True) or {}
+    print(f"📡 ESP32 data: {jsonify(data).get_data(as_text=True)}")
+    return jsonify({
+        'success': True,
+        'relay1': 1 if monitor.relay1_on else 0,
+        'relay2': 1 if monitor.relay2_on else 0
+    })
+
+@app.route('/api/relay/status')
+def relay_status():
+    return jsonify({'success': True, 'relay1_on': monitor.relay1_on, 'relay2_on': monitor.relay2_on})
+
+@app.route('/api/reset', methods=['POST'])
+def reset_monitor():
+    monitor.__init__()
+    print("\n🔄 Monitor data reset")
+    socketio.emit('data_update', monitor.current_data)
+    return jsonify({'success': True, 'message': 'Monitor reset successfully'})
 
 def simulate_data():
     """Simulate power data for the dashboard"""

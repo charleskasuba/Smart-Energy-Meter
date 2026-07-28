@@ -247,6 +247,36 @@
             <div class="stat-card"><i class="fas fa-coins" style="font-size: 1.5rem;"></i><div class="stat-value" id="cost">0.00</div><div class="stat-label">Cost (ZMW)</div></div>
         </div>
         
+        <!-- Relay Controls -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">
+            <div class="stat-card">
+                <i class="fas fa-bolt" style="font-size: 1.5rem; color: #f59e0b;"></i>
+                <div style="font-size: 1rem; font-weight: 600; margin: 0.5rem 0;">Relay 1 (Load)</div>
+                <div id="relay1Indicator" style="display: inline-block; padding: 0.5rem 1.5rem; border-radius: 10px; font-weight: 700; background: #10b981; color: white; margin-bottom: 0.75rem;">ON</div>
+                <div style="display: flex; gap: 0.5rem; justify-content: center;">
+                    <button onclick="controlRelay(1,'on')" style="padding: 0.5rem 1.5rem; border: none; border-radius: 10px; cursor: pointer; font-weight: 600; background: #10b981; color: white;">ON</button>
+                    <button onclick="controlRelay(1,'off')" style="padding: 0.5rem 1.5rem; border: none; border-radius: 10px; cursor: pointer; font-weight: 600; background: #ef4444; color: white;">OFF</button>
+                </div>
+            </div>
+            <div class="stat-card">
+                <i class="fas fa-bolt" style="font-size: 1.5rem; color: #f59e0b;"></i>
+                <div style="font-size: 1rem; font-weight: 600; margin: 0.5rem 0;">Relay 2 (Aux)</div>
+                <div id="relay2Indicator" style="display: inline-block; padding: 0.5rem 1.5rem; border-radius: 10px; font-weight: 700; background: #10b981; color: white; margin-bottom: 0.75rem;">ON</div>
+                <div style="display: flex; gap: 0.5rem; justify-content: center;">
+                    <button onclick="controlRelay(2,'on')" style="padding: 0.5rem 1.5rem; border: none; border-radius: 10px; cursor: pointer; font-weight: 600; background: #10b981; color: white;">ON</button>
+                    <button onclick="controlRelay(2,'off')" style="padding: 0.5rem 1.5rem; border: none; border-radius: 10px; cursor: pointer; font-weight: 600; background: #ef4444; color: white;">OFF</button>
+                </div>
+            </div>
+            <div class="stat-card" style="grid-column: 1 / -1;">
+                <i class="fas fa-history" style="font-size: 1.5rem; color: #667eea;"></i>
+                <div style="font-size: 1rem; font-weight: 600; margin: 0.5rem 0;">System Reset</div>
+                <button onclick="resetSystem()" style="padding: 0.75rem 2rem; border: none; border-radius: 10px; cursor: pointer; font-weight: 700; background: linear-gradient(135deg, #667eea, #764ba2); color: white; font-size: 1rem;">
+                    <i class="fas fa-sync-alt"></i> Reset Monitor
+                </button>
+                <div style="font-size: 0.7rem; color: #888; margin-top: 0.5rem;">Resets all readings, energy, and units back to initial state</div>
+            </div>
+        </div>
+
         <!-- Charts -->
         <div class="charts-container">
             <div class="chart-card"><div class="chart-title"><i class="fas fa-chart-line"></i> Real-time Trends</div><canvas id="trendChart"></canvas></div>
@@ -481,9 +511,43 @@
             addMessage(response, 'ai');
         }
         
+        function controlRelay(relay, action) {
+            fetch(`/api/relay/${relay}/${action}`)
+                .then(r => r.json())
+                .then(d => { if(!d.success) alert('Relay control failed'); })
+                .catch(() => alert('Failed to reach server'));
+        }
+
+        function resetSystem() {
+            if (!confirm('Reset all meter data?')) return;
+            fetch('/api/reset', { method: 'POST' })
+                .then(r => r.json())
+                .then(d => {
+                    if (d.success) {
+                        trendChart.data.labels = [];
+                        trendChart.data.datasets[0].data = [];
+                        trendChart.data.datasets[1].data = [];
+                        trendChart.update();
+                        document.getElementById('tableBody').innerHTML = '<tr><td colspan="8" class="no-data">Waiting for data...</td></tr>';
+                    }
+                })
+                .catch(() => alert('Reset failed'));
+        }
+
+        function updateRelayUI(data) {
+            const updateRelay = (id, on) => {
+                const el = document.getElementById(id);
+                if (on) { el.textContent = 'ON'; el.style.background = '#10b981'; }
+                else { el.textContent = 'OFF'; el.style.background = '#ef4444'; }
+            };
+            if (data.relay1_on !== undefined) updateRelay('relay1Indicator', data.relay1_on);
+            if (data.relay2_on !== undefined) updateRelay('relay2Indicator', data.relay2_on);
+        }
+
         socket.on('connect', () => { document.getElementById('connectionStatus').innerHTML = '<i class="fas fa-circle"></i> Connected'; });
         socket.on('disconnect', () => { document.getElementById('connectionStatus').innerHTML = '<i class="fas fa-circle"></i> Disconnected'; });
-        socket.on('data_update', (data) => updateDashboard(data));
+        socket.on('data_update', (data) => { updateDashboard(data); updateRelayUI(data); });
+        socket.on('relay_update', (data) => updateRelayUI(data));
         socket.on('recommendations_update', (data) => updateRecommendations(data.recommendations));
         socket.on('new_alert', (alert) => addAlert(alert));
         
