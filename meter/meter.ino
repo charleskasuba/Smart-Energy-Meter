@@ -1,4 +1,5 @@
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <PZEM004Tv30.h>
 #include <Wire.h>
@@ -7,7 +8,9 @@
 // --- WiFi & Server Configurations ---
 const char* WIFI_SSID = "Augustine";
 const char* WIFI_PASS = "98765432";
-const char* SERVER_URL = "https://smart-energy-meter-3z9b.onrender.com/";
+// ⚡ Change this URL to your Render backend
+// For local testing use: "http://192.168.x.x:5000/api/meter-data"
+const char* SERVER_URL = "https://smart-energy-meter-3z9b.onrender.com/api/meter-data";
 
 // --- Hardware Pin Definitions ---
 const int RELAY1_PIN = 18; // Relay 1
@@ -203,8 +206,10 @@ void loop() {
         + ",\"system_status\":\"" + statusMsg + "\""
         + "}";
 
+      WiFiClientSecure client;
+      client.setInsecure();
       HTTPClient http;
-      http.begin(SERVER_URL);
+      http.begin(client, SERVER_URL);
       http.addHeader("Content-Type", "application/json");
       int httpResponseCode = http.POST(json);
       if (httpResponseCode > 0) {
